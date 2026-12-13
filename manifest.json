@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "EmailDump",
+  "version": "0.1.0",
+  "description": "Get rid of 1000s of emails in seconds. Scan, group and clean your Gmail inbox. Your emails never leave your computer.",
+  "permissions": ["identity"],
+  "host_permissions": ["https://gmail.googleapis.com/*"],
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Open EmailDump"
+  },
+  "oauth2": {
+    "client_id": "YOUR_CLIENT_ID.apps.googleusercontent.com",
+    "scopes": ["https://www.googleapis.com/auth/gmail.readonly"]
+  }
+}
