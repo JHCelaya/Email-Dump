@@ -103,3 +103,32 @@ test('limiter slows down 30% when throttled and recovers when calm', async () =>
   }
   assert.equal(limiter.unitsPerMinute, 5400);
 });
+
+import { isScopeError } from '../src/gmail.js';
+import { hasScopes, isAuthError, REQUIRED_SCOPES } from '../src/auth.js';
+
+test('isScopeError recognises a token missing a permission', () => {
+  const body = JSON.stringify({
+    error: {
+      code: 403,
+      message: 'Request had insufficient authentication scopes.',
+      errors: [{ reason: 'insufficientPermissions' }],
+      details: [{ reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }],
+    },
+  });
+  assert.equal(isScopeError(403, body), true);
+  assert.equal(isRetryable(403, body), false); // not a rate limit: don't wait, get a new token
+  assert.equal(isScopeError(403, '{"errors":[{"reason":"rateLimitExceeded"}]}'), false);
+});
+
+test('hasScopes spots a read-only token', () => {
+  assert.equal(hasScopes(['https://www.googleapis.com/auth/gmail.readonly']), false);
+  assert.equal(hasScopes([...REQUIRED_SCOPES, 'openid']), true);
+  assert.equal(hasScopes(undefined), true); // older Chrome doesn't report scopes
+});
+
+test('isAuthError covers expired tokens and missing permissions', () => {
+  assert.equal(isAuthError({ code: 'AUTH_SCOPE' }), true);
+  assert.equal(isAuthError({ code: 'AUTH_EXPIRED' }), true);
+  assert.equal(isAuthError(new Error('other')), false);
+});

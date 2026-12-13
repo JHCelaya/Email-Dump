@@ -2,7 +2,7 @@
 // Email headers are untrusted text, so everything is rendered with
 // textContent, never innerHTML.
 
-import { getToken, clearToken } from '../src/auth.js';
+import { getToken, clearToken, isAuthError } from '../src/auth.js';
 import { setWaitListener, estimateSeconds, COST, trashMessages, restoreMessages } from '../src/gmail.js';
 import { smartScan } from '../src/scan.js';
 import { rankSenders, summarizeBuckets } from '../src/group.js';
@@ -131,7 +131,7 @@ async function scan() {
       await smartScan(token, { sampleSize, signal: ui.controller.signal, onUpdate });
     } catch (err) {
       // An old cached token: drop it and start again with a fresh one.
-      if (err.code !== 'AUTH_EXPIRED') throw err;
+      if (!isAuthError(err)) throw err;
       await clearToken(token);
       token = await getToken({ interactive: true });
       await smartScan(token, { sampleSize, signal: ui.controller.signal, onUpdate });
@@ -378,7 +378,7 @@ async function moveWithRetry(fn, ids, onProgress) {
     await fn(token, ids, { onProgress });
     return ids;
   } catch (err) {
-    if (err.code !== 'AUTH_EXPIRED') throw err;
+    if (!isAuthError(err)) throw err;
     const done = new Set(err.doneIds ?? []);
     await clearToken(token);
     token = await getToken({ interactive: true });

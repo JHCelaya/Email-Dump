@@ -143,6 +143,11 @@ export function isRateLimit(status, bodyText = '') {
   return status === 403 && /rateLimitExceeded|userRateLimitExceeded|RATE_LIMIT_EXCEEDED|quotaExceeded/.test(bodyText);
 }
 
+// Gmail says the token doesn't carry a needed permission (scope).
+export function isScopeError(status, bodyText = '') {
+  return status === 403 && /insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient authentication scopes/.test(bodyText);
+}
+
 export function isRetryable(status, bodyText = '') {
   return isRateLimit(status, bodyText) || status >= 500;
 }
@@ -192,6 +197,15 @@ async function gmailFetch(token, path, cost, { signal, method = 'GET', body } = 
     }
 
     const text = await res.text();
+
+    // The token is missing a permission (for example, a read-only token
+    // saved before trashing existed). A fresh token fixes it.
+    if (isScopeError(res.status, text)) {
+      const err = new Error('Your Google sign-in is missing the permission EmailDump needs.');
+      err.code = 'AUTH_SCOPE';
+      throw err;
+    }
+
     const rateLimited = isRateLimit(res.status, text);
     if (!rateLimited && !(res.status >= 500 && ++serverErrors <= MAX_SERVER_ERROR_RETRIES)) {
       const err = new Error(`Gmail API error ${res.status}: ${text}`);
