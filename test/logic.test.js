@@ -130,3 +130,67 @@ test('grouping 50,000 emails is fast', () => {
   assert.equal(groups.length, 800);
   assert.ok(ms < 1000, `took ${ms.toFixed(0)} ms`);
 });
+
+// ---------- smart scan helpers ----------
+import { spreadSample, buildSenderGroups, coverage, senderQuery } from '../src/group.js';
+
+test('spreadSample picks evenly across the whole mailbox', () => {
+  const ids = Array.from({ length: 100 }, (_, i) => `m${i}`);
+  assert.deepEqual(spreadSample(ids, 4), ['m0', 'm25', 'm50', 'm75']);
+  assert.equal(spreadSample(ids, 500).length, 100);
+  assert.deepEqual(spreadSample(ids, 0), []);
+});
+
+test('buildSenderGroups uses exact search IDs and estimates size from the sample', () => {
+  const sampleMessages = [
+    msg({ id: 's1', fromEmail: 'deals@shop.com', fromName: 'Shop', labels: ['CATEGORY_PROMOTIONS'], sizeEstimate: 1000 }),
+    msg({ id: 's2', fromEmail: 'deals@shop.com', labels: ['CATEGORY_PROMOTIONS'], sizeEstimate: 3000 }),
+    msg({ id: 's3', fromEmail: 'friend@mail.com', sizeEstimate: 500 }),
+  ];
+  const shopIds = Array.from({ length: 300 }, (_, i) => `shop${i}`);
+  const groups = buildSenderGroups({
+    sampleMessages,
+    senderIds: new Map([['deals@shop.com', shopIds]]),
+    unreadIds: new Set(['shop0', 'shop1', 'shop2']),
+    starredIds: new Set(['shop9']),
+  });
+
+  const shop = groups[0];
+  assert.equal(shop.email, 'deals@shop.com');
+  assert.equal(shop.name, 'Shop');
+  assert.equal(shop.bucket, 'Promotions');
+  assert.equal(shop.count, 300);
+  assert.equal(shop.unread, 3);
+  assert.equal(shop.protectedCount, 1);
+  assert.equal(shop.deletableIds.length, 299);
+  assert.ok(!shop.deletableIds.includes('shop9'));
+  assert.equal(shop.bytes, 600000); // average 2,000 x 300
+  assert.equal(shop.exact, true);
+
+  // Not searched yet: falls back to what the sample saw.
+  const friend = groups[1];
+  assert.equal(friend.count, 1);
+  assert.equal(friend.exact, false);
+});
+
+test('coverage counts listed emails once and the rest as other', () => {
+  const groups = [{ ids: ['a', 'b', 'c'] }, { ids: ['c', 'd'] }];
+  assert.deepEqual(coverage(groups, 10), { listedEmails: 4, otherEmails: 6, share: 0.4 });
+});
+
+test('senderQuery builds a from: search and refuses odd addresses', () => {
+  assert.equal(senderQuery('deals@oldnavy.com'), 'from:deals@oldnavy.com');
+  assert.equal(senderQuery('weird name <x@y.com>'), null);
+  assert.equal(senderQuery('(unknown sender)'), null);
+});
+
+test('a sender whose only sampled email is starred is not filed under Protected', () => {
+  const groups = buildSenderGroups({
+    sampleMessages: [msg({ id: 'p1', fromEmail: 'promo@shop.com', labels: ['STARRED', 'CATEGORY_PROMOTIONS'] })],
+    senderIds: new Map([['promo@shop.com', ['p1', 'p2', 'p3']]]),
+    starredIds: new Set(['p1']),
+  });
+  assert.equal(groups[0].bucket, 'Promotions');
+  assert.equal(groups[0].protectedCount, 1);
+  assert.deepEqual(groups[0].deletableIds, ['p2', 'p3']);
+});
