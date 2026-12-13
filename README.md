@@ -73,6 +73,8 @@ You need Google Chrome, Node.js 18+ (for tests only) and a Google account.
 
 Phase 2 asks for `https://www.googleapis.com/auth/gmail.modify` instead of `gmail.readonly`. In the Google Cloud Console, under **Google Auth Platform → Data Access** (older consoles: **OAuth consent screen → Scopes**), add the `gmail.modify` scope. The next time you scan, Google asks you to approve the new permission.
 
+If deleting fails with **"Request had insufficient authentication scopes"**, Chrome is reusing a sign-in token saved before EmailDump needed the new permission. EmailDump now detects this and asks Google again automatically. To clear it by hand, open `chrome://identity-internals`, click **Revoke** on EmailDump's token, and scan again.
+
 ### 3. Try it
 
 1. Back on `chrome://extensions`, click the reload icon on EmailDump.
