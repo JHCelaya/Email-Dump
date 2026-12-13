@@ -65,9 +65,11 @@ You need Google Chrome, Node.js 18+ (for tests only) and a Google account.
 3. **APIs & Services → OAuth consent screen:** choose **External** and fill in the app name and your email. Leave the app in **Testing**, and add your own Gmail address as a **test user**.
 4. **APIs & Services → Credentials → Create credentials → OAuth client ID:** choose application type **Chrome Extension** and paste the extension ID from step 1.
 5. Copy the client ID it gives you (it ends in `.apps.googleusercontent.com`).
-6. In `manifest.json`, replace `YOUR_CLIENT_ID.apps.googleusercontent.com` with your client ID.
+6. `manifest.json` already contains the EmailDump project's client ID, which only works with the maintainer's extension ID. If you're running your own copy (a fork, or a different folder that gives a different extension ID), replace it with your client ID, and don't commit that change back.
 
-> A Chrome extension's OAuth client ID is not a secret, so it's fine to commit. Never commit client *secrets*, `.pem` keys or tokens.
+> A Chrome extension's OAuth client ID is not a secret: anyone who installs the extension can see it, so it's committed here. Never commit client *secrets*, `.pem` keys or tokens.
+
+If Chrome reports **"bad client id"**, the `client_id` in `manifest.json` doesn't match an OAuth client in your Google Cloud project, or that client was made for a different extension ID.
 
 ### Permission for moving emails
 
