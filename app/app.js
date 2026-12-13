@@ -3,9 +3,10 @@
 // textContent, never innerHTML.
 
 import { getToken, clearToken } from '../src/auth.js';
-import { setWaitListener, estimateSeconds, COST } from '../src/gmail.js';
+import { setWaitListener, estimateSeconds, COST, trashMessages, restoreMessages } from '../src/gmail.js';
 import { smartScan } from '../src/scan.js';
 import { rankSenders, summarizeBuckets } from '../src/group.js';
+import { summarizeSelection, topSelected, applyTrash } from '../src/select.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -15,7 +16,13 @@ const ui = {
   sortBy: 'count',
   controller: null, // AbortController for the running scan
   started: 0,
+  selected: new Set(), // sender emails ticked for trashing
+  busy: false, // true while moving emails to or from Trash
+  lastAction: null, // { prev, ids } for Undo
 };
+
+// Above this many emails, the confirm dialog asks for an extra tick.
+const BIG_TRASH = 10000;
 
 // ---------- formatting ----------
 
@@ -104,6 +111,9 @@ async function scan() {
   $('overview').hidden = true;
   ui.scan = null;
   ui.bucket = 'All';
+  ui.selected.clear();
+  ui.lastAction = null;
+  $('done').hidden = true;
   ui.started = performance.now();
   ui.controller = new AbortController();
   waitNote = '';
@@ -140,6 +150,7 @@ async function scan() {
     $('scan').disabled = false;
     $('stop').hidden = true;
     ui.controller = null;
+    renderActionBar();
     waitNote = '';
     showStatus();
   }
@@ -185,6 +196,7 @@ function render() {
   );
   renderBuckets();
   renderTable();
+  renderActionBar();
 }
 
 function bucketButton(name, count, senders, bytes) {
@@ -230,7 +242,33 @@ function renderTable() {
   $('table-title').textContent =
     ui.bucket === 'All' ? `All senders (${nf.format(ranked.length)})` : `${ui.bucket} (${plural(ranked.length, 'sender')})`;
 
+  // Header checkbox: ticks every sender in the current filter that can be trashed.
+  const selectable = ranked.filter(canSelect);
+  const ticked = selectable.filter((g) => ui.selected.has(g.email)).length;
+  const all = $('select-all');
+  all.checked = selectable.length > 0 && ticked === selectable.length;
+  all.indeterminate = ticked > 0 && ticked < selectable.length;
+  all.disabled = selectable.length === 0 || ui.busy;
+  all.onchange = () => {
+    for (const g of selectable) {
+      if (all.checked) ui.selected.add(g.email);
+      else ui.selected.delete(g.email);
+    }
+    renderTable();
+    renderActionBar();
+  };
+
   const rows = ranked.slice(0, MAX_ROWS).map((g) => {
+    const box = el('input', { type: 'checkbox', checked: ui.selected.has(g.email), disabled: !canSelect(g) || ui.busy });
+    box.setAttribute('aria-label', `Select ${g.name || g.email}`);
+    if (!g.exact) box.title = 'Still counting this sender';
+    else if (g.deletableIds.length === 0) box.title = 'All of these emails are starred, so they are kept';
+    box.addEventListener('change', () => {
+      if (box.checked) ui.selected.add(g.email);
+      else ui.selected.delete(g.email);
+      renderTable();
+      renderActionBar();
+    });
     const senderCell = el(
       'td',
       {},
@@ -245,7 +283,8 @@ function renderTable() {
       : el('td', { className: 'num pending', textContent: 'counting…' });
     return el(
       'tr',
-      {},
+      { className: ui.selected.has(g.email) ? 'selected' : '' },
+      el('td', { className: 'check' }, box),
       senderCell,
       el('td', { textContent: g.bucket }),
       countCell,
@@ -263,7 +302,7 @@ function renderTable() {
           el(
             'tr',
             {},
-            el('td', { colSpan: 2, textContent: 'Everything else (senders not in the sample)' }),
+            el('td', { colSpan: 3, textContent: 'Everything else (senders not in the sample)' }),
             el('td', { className: 'num', textContent: nf.format(other) }),
             el('td', { colSpan: 2 })
           ),
@@ -271,6 +310,202 @@ function renderTable() {
       : [])
   );
 }
+
+// ---------- select and trash ----------
+
+// Only fully counted senders with something that isn't starred can be picked.
+function canSelect(g) {
+  return g.exact && g.deletableIds.length > 0;
+}
+
+function selection() {
+  return summarizeSelection(ui.scan?.groups ?? [], ui.selected);
+}
+
+function renderActionBar() {
+  const sel = selection();
+  $('action-bar').hidden = sel.senders === 0;
+  if (sel.senders === 0) return;
+  const parts = [`${plural(sel.emails, 'email')} from ${plural(sel.senders, 'sender')} · ~${formatBytes(sel.bytes)}`];
+  $('selection-text').replaceChildren(
+    parts[0],
+    ...(sel.kept > 0 ? [el('span', { className: 'kept', textContent: ` · ${nf.format(sel.kept)} starred will be kept` })] : [])
+  );
+  $('trash').disabled = sel.emails === 0 || ui.busy || ui.controller !== null;
+  $('trash').textContent = sel.emails ? `Move ${nf.format(sel.emails)} to Trash` : 'Move to Trash';
+}
+
+function setBusy(busy) {
+  ui.busy = busy;
+  $('scan').disabled = busy || ui.controller !== null;
+  $('undo').disabled = busy;
+  if (ui.scan) renderTable();
+  renderActionBar();
+}
+
+function openConfirm() {
+  const sel = selection();
+  if (sel.emails === 0) return;
+  const n = nf.format(sel.emails);
+
+  $('confirm-title').textContent = `Move ${n} emails to Trash?`;
+  $('confirm-kept').textContent =
+    sel.kept > 0 ? `${plural(sel.kept, 'starred email')} from these senders will be kept.` : '';
+
+  const { top, more } = topSelected(ui.scan.groups, ui.selected);
+  $('confirm-senders').replaceChildren(
+    ...top.map((g) => el('li', { textContent: `${g.name || g.email}: ${plural(g.deletableIds.length, 'email')}` })),
+    ...(more > 0 ? [el('li', { textContent: `and ${plural(more, 'more sender')}` })] : [])
+  );
+
+  const big = sel.emails > BIG_TRASH;
+  $('confirm-big').hidden = !big;
+  $('confirm-big-check').checked = false;
+  $('confirm-big-text').textContent = `I understand this moves ${n} emails to Trash.`;
+
+  $('confirm-progress').hidden = true;
+  $('confirm-cancel').disabled = false;
+  $('confirm-go').textContent = `Move ${n} emails to Trash`;
+  $('confirm-go').disabled = big;
+  $('confirm').showModal();
+}
+
+// Run a trash or restore call, signing in again once if the token expired.
+// Returns the IDs that actually moved; on failure, err.doneIds has them.
+async function moveWithRetry(fn, ids, onProgress) {
+  let token = await getToken({ interactive: true });
+  try {
+    await fn(token, ids, { onProgress });
+    return ids;
+  } catch (err) {
+    if (err.code !== 'AUTH_EXPIRED') throw err;
+    const done = new Set(err.doneIds ?? []);
+    await clearToken(token);
+    token = await getToken({ interactive: true });
+    const rest = ids.filter((id) => !done.has(id));
+    try {
+      await fn(token, rest, { onProgress: (d, t, m) => onProgress(done.size + d, ids.length, m) });
+      return ids;
+    } catch (err2) {
+      err2.doneIds = [...done, ...(err2.doneIds ?? [])];
+      throw err2;
+    }
+  }
+}
+
+function showDone(text, note, canUndo) {
+  $('done').hidden = false;
+  $('done-text').textContent = text;
+  $('done-note').textContent = note;
+  $('undo').hidden = !canUndo;
+  $('done').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+const TRASH_NOTE =
+  "They stay in Gmail's Trash for 30 days, and you can restore them until then. " +
+  'Your storage comes back once they leave Trash: after 30 days, or right away if you empty Trash in Gmail.';
+
+function onProgressIn(bar, status, verb) {
+  return (done, total, method) => {
+    $(bar).style.width = `${Math.round((done / Math.max(1, total)) * 100)}%`;
+    const slow = method === 'single' ? ' Gmail is only allowing one email at a time, so this is slower.' : '';
+    $(status).textContent = `${verb} ${nf.format(done)} of ${nf.format(total)}…${slow}`;
+  };
+}
+
+async function confirmTrash() {
+  const sel = selection();
+  const prev = ui.scan;
+  setBusy(true);
+  $('confirm-go').disabled = true;
+  $('confirm-cancel').disabled = true;
+  $('confirm-big-check').disabled = true;
+  $('confirm-progress').hidden = false;
+  const onProgress = onProgressIn('confirm-bar', 'confirm-status', 'Moving to Trash:');
+  onProgress(0, sel.emails, 'batch');
+
+  let moved = [];
+  let error = null;
+  try {
+    moved = await moveWithRetry(trashMessages, sel.ids, onProgress);
+  } catch (err) {
+    console.error(err);
+    error = err;
+    moved = err.doneIds ?? [];
+  }
+
+  if (moved.length > 0) {
+    ui.scan = applyTrash(prev, moved);
+    ui.lastAction = { prev, ids: moved };
+  }
+  ui.selected.clear();
+  $('confirm-big-check').disabled = false;
+  $('confirm').close();
+  setBusy(false);
+  render();
+
+  if (error && moved.length === 0) {
+    showError(`Nothing was moved to Trash. ${error.message}`);
+  } else if (error) {
+    showError(`Stopped early: ${error.message}`);
+    showDone(`Moved ${plural(moved.length, 'email')} of ${nf.format(sel.emails)} to Trash before it stopped.`, TRASH_NOTE, true);
+  } else {
+    $('error').hidden = true;
+    showDone(`Moved ${plural(moved.length, 'email')} to Trash.`, TRASH_NOTE, true);
+  }
+}
+
+async function undo() {
+  const action = ui.lastAction;
+  if (!action) return;
+  setBusy(true);
+  $('done-text').textContent = `Restoring ${plural(action.ids.length, 'email')} from Trash…`;
+  const onProgress = (done, total, method) => {
+    const slow = method === 'single' ? ' (one at a time, this is slower)' : '';
+    $('done-note').textContent = `Restored ${nf.format(done)} of ${nf.format(total)}…${slow}`;
+  };
+
+  try {
+    await moveWithRetry(restoreMessages, action.ids, onProgress);
+    ui.scan = action.prev;
+    ui.lastAction = null;
+    setBusy(false);
+    render();
+    showDone(`Restored ${plural(action.ids.length, 'email')} from Trash.`, 'Everything is back where it was.', false);
+  } catch (err) {
+    console.error(err);
+    // Some came back: show the rest as still trashed, and keep Undo for them.
+    const restored = new Set(err.doneIds ?? []);
+    const still = action.ids.filter((id) => !restored.has(id));
+    ui.scan = applyTrash(action.prev, still);
+    ui.lastAction = { prev: action.prev, ids: still };
+    setBusy(false);
+    render();
+    showError(`Undo stopped early: ${err.message}`);
+    showDone(
+      `Restored ${plural(restored.size, 'email')}. ${plural(still.length, 'email')} are still in Trash.`,
+      'Try Undo again, or restore them from Trash in Gmail.',
+      true
+    );
+  }
+}
+
+$('trash').addEventListener('click', openConfirm);
+$('clear-selection').addEventListener('click', () => {
+  ui.selected.clear();
+  renderTable();
+  renderActionBar();
+});
+$('confirm-cancel').addEventListener('click', () => $('confirm').close());
+$('confirm-go').addEventListener('click', confirmTrash);
+$('confirm-big-check').addEventListener('change', (e) => {
+  $('confirm-go').disabled = !e.target.checked;
+});
+// Escape closes the dialog, except while emails are moving.
+$('confirm').addEventListener('cancel', (e) => {
+  if (ui.busy) e.preventDefault();
+});
+$('undo').addEventListener('click', undo);
 
 // ---------- wire up ----------
 

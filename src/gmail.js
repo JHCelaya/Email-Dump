@@ -11,8 +11,12 @@ const HEADERS = ['From', 'Subject', 'Date', 'List-Unsubscribe'];
 export const COST = {
   list: 5, // one search page: up to 500 email IDs
   get: 20, // one email's headers
-  batchModify: 50, // up to 1,000 emails (used for trashing in Phase 2)
+  batchModify: 50, // up to 1,000 emails at once: how we move mail to Trash
+  trash: 20, // one email to Trash (fallback if batchModify won't do it)
 };
+
+// Gmail accepts at most 1,000 IDs per batchModify call.
+export const BATCH_SIZE = 1000;
 
 // We start at 90% of Gmail's limit and let the limiter adapt from there.
 export const QUOTA_UNITS_PER_MINUTE = 5400;
@@ -190,7 +194,9 @@ async function gmailFetch(token, path, cost, { signal, method = 'GET', body } = 
     const text = await res.text();
     const rateLimited = isRateLimit(res.status, text);
     if (!rateLimited && !(res.status >= 500 && ++serverErrors <= MAX_SERVER_ERROR_RETRIES)) {
-      throw new Error(`Gmail API error ${res.status}: ${text}`);
+      const err = new Error(`Gmail API error ${res.status}: ${text}`);
+      err.status = res.status;
+      throw err;
     }
 
     if (rateLimited) limiter.throttled();
@@ -262,4 +268,92 @@ export async function getManyMetadata(token, ids, { onProgress, signal } = {}) {
 // Seconds needed to spend `units` at the current speed.
 export function estimateSeconds(units) {
   return Math.ceil((units / currentUnitsPerMinute()) * 60);
+}
+
+// ---------- Trash and restore ----------
+// EmailDump only ever moves mail to Trash. Gmail keeps it there for 30 days
+// and the user can restore it any time before then. Nothing here can delete
+// permanently: the extension doesn't even ask for that permission.
+
+function chunks(ids, size) {
+  const out = [];
+  for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
+  return out;
+}
+
+// Does this error mean Gmail refused to set the TRASH label in bulk?
+function isBulkTrashRefused(err) {
+  return err.status === 400;
+}
+
+// Move (`toTrash` = true) or restore (`toTrash` = false) messages.
+// Tries one batchModify call per 1,000 emails. If Gmail rejects the TRASH
+// label in bulk, falls back to trashing one email at a time.
+// onProgress(done, total, method). Returns { done, method }.
+// If it fails partway, the error carries `err.doneIds`: the IDs already moved.
+async function moveTrash(token, ids, toTrash, { signal, onProgress } = {}) {
+  const doneIds = [];
+  const report = (method) => onProgress?.(doneIds.length, ids.length, method);
+  const label = { ids: [], [toTrash ? 'addLabelIds' : 'removeLabelIds']: ['TRASH'] };
+
+  try {
+    let method = 'batch';
+    const batches = chunks(ids, BATCH_SIZE);
+    for (let b = 0; b < batches.length; b++) {
+      const batch = batches[b];
+      try {
+        await gmailFetch(token, '/messages/batchModify', COST.batchModify, {
+          signal,
+          method: 'POST',
+          body: { ...label, ids: batch },
+        });
+        doneIds.push(...batch);
+        report(method);
+      } catch (err) {
+        // Only switch methods if the very first bulk call is refused.
+        if (b > 0 || !isBulkTrashRefused(err)) throw err;
+        method = 'single';
+        break;
+      }
+    }
+
+    if (method === 'single') {
+      // Our own pool: on a failure, stop starting new requests but let the
+      // ones in flight finish, so `doneIds` is exact when we report it.
+      const action = toTrash ? 'trash' : 'untrash';
+      const errors = [];
+      let next = 0;
+      const worker = async () => {
+        while (next < ids.length && errors.length === 0) {
+          if (signal?.aborted) {
+            errors.push(abortError());
+            return;
+          }
+          const id = ids[next++];
+          try {
+            await gmailFetch(token, `/messages/${id}/${action}`, COST.trash, { signal, method: 'POST' });
+            doneIds.push(id);
+            report(method);
+          } catch (err) {
+            errors.push(err);
+            return;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, ids.length) }, worker));
+      if (errors.length) throw errors[0];
+    }
+    return { done: doneIds.length, method };
+  } catch (err) {
+    err.doneIds = [...doneIds];
+    throw err;
+  }
+}
+
+export function trashMessages(token, ids, options) {
+  return moveTrash(token, ids, true, options);
+}
+
+export function restoreMessages(token, ids, options) {
+  return moveTrash(token, ids, false, options);
 }

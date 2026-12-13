@@ -37,6 +37,10 @@ export async function smartScan(token, { sampleSize = 1000, signal, onUpdate = (
     sendersTotal: 0,
     groups: [],
     coverage: null,
+    // ID sets, kept so totals can be updated after emails are trashed.
+    unreadIds: new Set(),
+    starredIds: new Set(),
+    categoryIds: {},
   };
   const emit = () => onUpdate({ ...state });
 
@@ -51,13 +55,16 @@ export async function smartScan(token, { sampleSize = 1000, signal, onUpdate = (
   state.totalEmails = allIds.length;
 
   const unreadIds = new Set(await listIds(token, { q: 'is:unread', signal }));
+  state.unreadIds = unreadIds;
   state.unreadEmails = unreadIds.size;
   const starredIds = new Set(await listIds(token, { q: 'is:starred', signal }));
+  state.starredIds = starredIds;
   state.starredEmails = starredIds.size;
   emit();
 
   for (const c of GMAIL_CATEGORIES) {
-    state.categories[c] = (await listIds(token, { q: `category:${c}`, signal })).length;
+    state.categoryIds[c] = new Set(await listIds(token, { q: `category:${c}`, signal }));
+    state.categories[c] = state.categoryIds[c].size;
     emit();
   }
 

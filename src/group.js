@@ -100,6 +100,7 @@ export function buildSenderGroups({ sampleMessages, senderIds = new Map(), unrea
       email: g.email,
       name: g.name,
       bucket: protectedCount === ids.length ? 'Protected' : g.contentBucket,
+      contentBucket: g.contentBucket,
       count: ids.length,
       unread,
       protectedCount,
