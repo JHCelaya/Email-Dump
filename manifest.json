@@ -13,7 +13,7 @@
     "default_title": "Open EmailDump"
   },
   "oauth2": {
-    "client_id": "YOUR_CLIENT_ID.apps.googleusercontent.com",
+    "client_id": "678872421138-cj63kgrjqvgb3lolkpa0de96gef3jvjt.apps.googleusercontent.com",
     "scopes": ["https://www.googleapis.com/auth/gmail.modify"]
   }
 }
