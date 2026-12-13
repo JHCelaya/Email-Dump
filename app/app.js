@@ -3,7 +3,7 @@
 // textContent, never innerHTML.
 
 import { getToken, clearToken } from '../src/auth.js';
-import { listMessageIds, getManyMetadata } from '../src/gmail.js';
+import { listMessageIds, getManyMetadata, setWaitListener, estimateScanSeconds } from '../src/gmail.js';
 import { parseMessage } from '../src/parse.js';
 import { groupBySender, rankSenders, summarizeBuckets } from '../src/group.js';
 
@@ -45,8 +45,26 @@ function el(tag, props = {}, ...children) {
 function setProgress(fraction, text) {
   $('progress-wrap').hidden = false;
   $('progress-bar').style.width = `${Math.round(fraction * 100)}%`;
-  $('status').textContent = text;
+  progressText = text;
+  showStatus();
 }
+
+function formatDuration(seconds) {
+  if (seconds < 60) return `${Math.max(1, Math.round(seconds))} sec`;
+  return `${Math.round(seconds / 60)} min`;
+}
+
+// Text shown under the progress bar, plus a note while Gmail makes us wait.
+let progressText = '';
+let waitNote = '';
+function showStatus() {
+  $('status').textContent = waitNote ? `${progressText} ${waitNote}` : progressText;
+}
+
+setWaitListener((ms) => {
+  waitNote = ms > 0 ? `Gmail asked us to slow down, resuming in ${Math.ceil(ms / 1000)} sec…` : '';
+  showStatus();
+});
 
 function showError(message) {
   $('error').hidden = false;
@@ -66,7 +84,10 @@ async function runScan(token, max) {
 
   const raws = await getManyMetadata(token, ids, {
     onProgress: (done, total) =>
-      setProgress(0.05 + 0.95 * (done / total), `Reading ${nf.format(done)} of ${nf.format(total)} emails…`),
+      setProgress(
+        0.05 + 0.95 * (done / total),
+        `Reading ${nf.format(done)} of ${nf.format(total)} emails… about ${formatDuration(estimateScanSeconds(total - done))} left.`
+      ),
   });
 
   return raws.map(parseMessage);
@@ -94,8 +115,9 @@ async function scan() {
 
     state.groups = groupBySender(messages);
     state.bucket = 'All';
-    const seconds = ((performance.now() - started) / 1000).toFixed(1);
-    setProgress(1, `Scanned ${nf.format(messages.length)} emails in ${seconds} seconds.`);
+    const seconds = (performance.now() - started) / 1000;
+    waitNote = '';
+    setProgress(1, `Scanned ${nf.format(messages.length)} emails in ${formatDuration(seconds)}.`);
     render(messages.length);
   } catch (err) {
     console.error(err);

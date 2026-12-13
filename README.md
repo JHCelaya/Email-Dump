@@ -30,6 +30,10 @@ EmailDump is a free, open-source Chrome extension that scans your Gmail inbox, g
 
 Starred emails are always marked **Protected** and will never be suggested for deletion.
 
+### Scan speed
+
+Gmail allows each user 6,000 "quota units" per minute, and reading one email's headers costs 5 units. EmailDump budgets 90% of that, so scans run at about **1,000 emails per minute** (`src/gmail.js`). If Gmail still asks it to slow down, it pauses and retries automatically.
+
 ## Run it locally
 
 You need Google Chrome, Node.js 18+ (for tests only) and a Google account.
