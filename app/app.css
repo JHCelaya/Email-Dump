@@ -44,6 +44,8 @@ button.primary {
 }
 button.primary:disabled { opacity: 0.6; cursor: default; }
 
+.hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+
 .progress-wrap { margin-top: 24px; }
 .progress { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .progress-bar { height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }

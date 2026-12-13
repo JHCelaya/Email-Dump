@@ -19,14 +19,15 @@
         <label>
           Scan the newest
           <select id="limit">
-            <option value="1000" selected>1,000 emails</option>
-            <option value="5000">5,000 emails</option>
-            <option value="20000">20,000 emails</option>
-            <option value="Infinity">All emails</option>
+            <option value="1000" selected>1,000 emails (about 1 min)</option>
+            <option value="5000">5,000 emails (about 5 min)</option>
+            <option value="20000">20,000 emails (about 19 min)</option>
+            <option value="Infinity">All emails (about 1 min per 1,000)</option>
           </select>
         </label>
         <button id="scan" class="primary">Scan my inbox</button>
       </section>
+      <p class="hint">Gmail limits how fast apps can read your mailbox, so scans run at about 1,000 emails per minute. Keep this tab open while it works.</p>
 
       <section id="progress-wrap" class="progress-wrap" hidden>
         <div class="progress"><div id="progress-bar" class="progress-bar"></div></div>
