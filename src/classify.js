@@ -19,7 +19,11 @@ export function isProtected(msg) {
 }
 
 export function classify(msg) {
-  if (isProtected(msg)) return 'Protected';
+  return isProtected(msg) ? 'Protected' : classifyContent(msg);
+}
+
+// What kind of email this is, ignoring whether it's starred.
+export function classifyContent(msg) {
   if (msg.labels.includes('CATEGORY_PROMOTIONS')) return 'Promotions';
   if (msg.labels.includes('CATEGORY_SOCIAL')) return 'Social';
   if (msg.listUnsubscribe) return 'Newsletters';

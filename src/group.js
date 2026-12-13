@@ -1,7 +1,7 @@
 // Groups classified messages by sender and ranks them.
 // One pass over all messages, then a sort over senders only.
 
-import { classify, BUCKETS } from './classify.js';
+import { classifyContent, isProtected, BUCKETS } from './classify.js';
 
 export function groupBySender(messages) {
   const senders = new Map();
@@ -23,24 +23,25 @@ export function groupBySender(messages) {
       senders.set(key, s);
     }
 
-    const bucket = classify(msg);
+    const bucket = classifyContent(msg);
     s.count++;
     s.bytes += msg.sizeEstimate;
     s.ids.push(msg.id);
     if (msg.labels.includes('UNREAD')) s.unread++;
-    if (bucket === 'Protected') s.protectedCount++;
+    if (isProtected(msg)) s.protectedCount++;
     s.bucketVotes[bucket] = (s.bucketVotes[bucket] ?? 0) + 1;
     if (!s.name && msg.fromName) s.name = msg.fromName;
   }
 
-  // A sender's bucket is whichever bucket most of their emails fell into.
-  // Protected emails are counted separately and never decide the bucket,
-  // unless every email from that sender is protected.
+  // A sender's bucket is whichever kind most of their emails are. Starred
+  // emails are kept no matter what; the sender only lands in Protected when
+  // every one of their emails is starred.
   const groups = [...senders.values()].map((s) => {
-    const votes = Object.entries(s.bucketVotes).filter(([b]) => b !== 'Protected');
+    const votes = Object.entries(s.bucketVotes);
     votes.sort((a, b) => b[1] - a[1] || BUCKETS.indexOf(a[0]) - BUCKETS.indexOf(b[0]));
     const { bucketVotes, ...rest } = s;
-    return { ...rest, bucket: votes.length ? votes[0][0] : 'Protected' };
+    const contentBucket = votes[0][0];
+    return { ...rest, contentBucket, bucket: s.protectedCount === s.count ? 'Protected' : contentBucket };
   });
 
   return rankSenders(groups, 'count');
@@ -61,4 +62,73 @@ export function summarizeBuckets(groups) {
     t.bytes += g.bytes;
   }
   return [...totals.values()].filter((t) => t.count > 0);
+}
+
+// ---------- smart scan ----------
+
+// Pick `n` IDs spread evenly across the whole list (which runs newest to
+// oldest), so old bulk senders show up in the sample too, not only recent ones.
+export function spreadSample(ids, n) {
+  if (n >= ids.length) return [...ids];
+  if (n <= 0) return [];
+  const step = ids.length / n;
+  return Array.from({ length: n }, (_, i) => ids[Math.floor(i * step)]);
+}
+
+// Merge a header sample with exact per-sender searches.
+//   sampleMessages: parsed messages from the sample (decide bucket, name, size)
+//   senderIds:      Map of sender email -> every email ID from that sender
+//                   (senders not searched yet fall back to their sample IDs)
+//   unreadIds, starredIds: Sets of IDs from "is:unread" / "is:starred" searches
+// Sizes are estimated: the sender's average sampled size times their count.
+export function buildSenderGroups({ sampleMessages, senderIds = new Map(), unreadIds = new Set(), starredIds = new Set() }) {
+  const sampled = groupBySender(sampleMessages);
+
+  const groups = sampled.map((g) => {
+    const exact = senderIds.has(g.email);
+    const ids = exact ? senderIds.get(g.email) : g.ids;
+    let unread = 0;
+    let protectedCount = 0;
+    const deletableIds = [];
+    for (const id of ids) {
+      if (unreadIds.has(id)) unread++;
+      if (starredIds.has(id)) protectedCount++;
+      else deletableIds.push(id);
+    }
+    const avgBytes = g.count ? g.bytes / g.count : 0;
+    return {
+      email: g.email,
+      name: g.name,
+      bucket: protectedCount === ids.length ? 'Protected' : g.contentBucket,
+      count: ids.length,
+      unread,
+      protectedCount,
+      bytes: Math.round(avgBytes * ids.length),
+      bytesEstimated: true,
+      exact,
+      ids,
+      deletableIds,
+    };
+  });
+
+  return rankSenders(groups, 'count');
+}
+
+// How much of the mailbox the listed senders cover. IDs are de-duplicated
+// in case two searches overlap.
+export function coverage(groups, totalEmails) {
+  const seen = new Set();
+  for (const g of groups) for (const id of g.ids) seen.add(id);
+  const listed = Math.min(seen.size, totalEmails);
+  return {
+    listedEmails: listed,
+    otherEmails: Math.max(0, totalEmails - listed),
+    share: totalEmails ? listed / totalEmails : 0,
+  };
+}
+
+// A safe Gmail search for one sender, or null if the address looks odd
+// (then we keep the sampled IDs instead of searching).
+export function senderQuery(email) {
+  return /^[^\s"()<>]+@[^\s"()<>]+$/.test(email) ? `from:${email}` : null;
 }

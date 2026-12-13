@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createRateLimiter, isRetryable, retryDelayMs, estimateScanSeconds } from '../src/gmail.js';
+import { createRateLimiter, isRetryable, isRateLimit, retryDelayMs } from '../src/gmail.js';
 
 // A fake clock: sleep() moves time forward instantly.
 function fakeClock() {
@@ -44,12 +44,12 @@ test('rate limiter stays under Gmail’s 6,000 units in any one minute', async (
   }
 });
 
-test('drain makes the next request wait', async () => {
+test('after being throttled the next request waits', async () => {
   const clock = fakeClock();
   const limiter = createRateLimiter({ unitsPerMinute: 6000, burst: 250, now: clock.now, sleep: clock.sleep });
-  limiter.drain();
-  await limiter.take(5);
-  assert.equal(clock.elapsed(), 50); // 5 units at 100 units per second
+  limiter.throttled(); // bucket emptied, speed now 4,200 units per minute
+  await limiter.take(7);
+  assert.equal(clock.elapsed(), 100); // 7 units at 70 units per second
 });
 
 test('isRetryable recognises Gmail rate limits, including 403s', () => {
@@ -67,16 +67,39 @@ test('isRetryable recognises Gmail rate limits, including 403s', () => {
   assert.equal(isRetryable(400), false);
 });
 
-test('retryDelayMs honours Retry-After, otherwise backs off up to 60 s', () => {
+test('retryDelayMs honours Retry-After, otherwise backs off up to 30 s', () => {
   const noJitter = () => 0;
   assert.equal(retryDelayMs(0, '7', noJitter), 7000);
   assert.equal(retryDelayMs(0, null, noJitter), 2000);
   assert.equal(retryDelayMs(1, null, noJitter), 4000);
   assert.equal(retryDelayMs(3, null, noJitter), 16000);
-  assert.equal(retryDelayMs(10, null, noJitter), 60000);
+  assert.equal(retryDelayMs(10, null, noJitter), 30000);
 });
 
-test('estimateScanSeconds is about a minute per 1,000 emails', () => {
-  assert.ok(estimateScanSeconds(1000) >= 50 && estimateScanSeconds(1000) <= 60);
-  assert.ok(estimateScanSeconds(20000) > 1000 && estimateScanSeconds(20000) < 1200);
+test('isRateLimit separates rate limits from server errors', () => {
+  assert.equal(isRateLimit(429), true);
+  assert.equal(isRateLimit(403, '{"errors":[{"reason":"rateLimitExceeded"}]}'), true);
+  assert.equal(isRateLimit(503), false);
+});
+
+test('limiter slows down 30% when throttled and recovers when calm', async () => {
+  const clock = fakeClock();
+  const limiter = createRateLimiter({ unitsPerMinute: 5400, minUnitsPerMinute: 1200, burst: 250, now: clock.now, sleep: clock.sleep });
+  limiter.throttled();
+  assert.equal(Math.round(limiter.unitsPerMinute), 3780);
+  limiter.throttled();
+  limiter.throttled();
+  limiter.throttled();
+  limiter.throttled();
+  assert.equal(limiter.unitsPerMinute, 1200); // never below the floor
+
+  // Calm for 30 s, then +10% at most every 10 s, capped at the maximum.
+  await clock.sleep(29000);
+  limiter.succeeded();
+  assert.equal(limiter.unitsPerMinute, 1200);
+  for (let i = 0; i < 40; i++) {
+    await clock.sleep(10000);
+    limiter.succeeded();
+  }
+  assert.equal(limiter.unitsPerMinute, 5400);
 });

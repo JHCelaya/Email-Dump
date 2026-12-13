@@ -10,7 +10,7 @@ EmailDump is a free, open-source Chrome extension that scans your Gmail inbox, g
 
 ## Status
 
-**Phase 1: prototype.** EmailDump can sign in, scan your newest emails (headers only), sort them into buckets and rank senders by email count, size or unread count. It is **read-only** and cannot change your inbox yet. Deleting arrives in Phase 2.
+**Phase 1: prototype.** EmailDump can sign in, smart-scan your whole mailbox, sort senders into buckets and rank them by email count, size or unread count. It is **read-only** and cannot change your inbox yet. Deleting arrives in Phase 2.
 
 | Phase | Goal | Status |
 | --- | --- | --- |
@@ -19,20 +19,21 @@ EmailDump is a free, open-source Chrome extension that scans your Gmail inbox, g
 | 3. Private beta | Up to 100 testers, submit for Google verification | Planned |
 | 4. Public launch | Chrome Web Store | Planned |
 
-## How it works
+## How it works: smart scan
 
-1. Sign in with Google through Chrome's identity API.
-2. List message IDs with the Gmail API.
-3. Fetch **headers only** (From, Subject, Date, List-Unsubscribe), labels and size. Email bodies are never downloaded.
-4. Classify each email with ordered rules (`src/classify.js`). The first match wins: Protected, Promotions, Social, Newsletters, Notifications, Receipts, Other.
-5. Group by sender in one pass (`src/group.js`) and rank senders.
-6. Show buckets and senders in the app page.
+Gmail limits each user to 6,000 "quota units" per minute. Reading one email's headers costs 20 units, so reading every header in a big mailbox would take hours (89,000 emails is about 5 hours). Searching is far cheaper: 5 units returns up to 500 email IDs. EmailDump's smart scan leans on searches:
 
-Starred emails are always marked **Protected** and will never be suggested for deletion.
+1. **Count the mailbox:** search for every email, unread, starred and each Gmail category to get totals. No emails are read.
+2. **Find senders from a sample:** read the headers of a sample (500 to 2,000 emails) spread evenly across the whole mailbox, from newest to oldest. Bulk senders send so often that the sample finds them.
+3. **Count every sender exactly:** one `from:` search per sampled sender returns every email ID from them. Counts, unread counts and the IDs used for deleting are exact. Sizes are estimated from the sample.
 
-### Scan speed
+Senders the sample missed (usually people who emailed once or twice) are summed into an "Everything else" line. For an 89,000-email mailbox with a 1,000-email sample, the whole scan takes about 5 minutes.
 
-Gmail allows each user 6,000 "quota units" per minute, and reading one email's headers costs 5 units. EmailDump budgets 90% of that, so scans run at about **1,000 emails per minute** (`src/gmail.js`). If Gmail still asks it to slow down, it pauses and retries automatically.
+Emails are sorted into buckets with ordered rules (`src/classify.js`): Promotions, Social, Newsletters, Notifications, Receipts, Other. Starred emails are always kept and never suggested for deletion. A sender is only filed under **Protected** when every one of their emails is starred.
+
+### Speed and rate limits
+
+The Gmail client (`src/gmail.js`) budgets 90% of the quota and adapts: if Gmail says "slow down", it cuts its speed by 30% and gradually speeds back up once things are calm. Rate limits never end a scan. If you stop a scan or something fails, everything found so far stays on screen.
 
 ## Run it locally
 
@@ -75,10 +76,11 @@ The tests cover the pure logic (parsing, classification, grouping) and don't nee
 manifest.json        Extension configuration and permissions
 src/background.js    Opens the app tab when the toolbar icon is clicked
 src/auth.js          Google sign-in (chrome.identity)
-src/gmail.js         Gmail API calls: list IDs, fetch headers, retries
+src/gmail.js         Gmail API calls, adaptive rate limiter, retries
+src/scan.js          Smart scan: count, sample, count each sender
 src/parse.js         Raw Gmail message -> plain object
 src/classify.js      Rule-based buckets
-src/group.js         Group by sender, rank, bucket totals
+src/group.js         Group by sender, merge sample + searches, rank, totals
 app/                 The app page (HTML, CSS, JS)
 test/                Unit tests (node --test)
 ```
