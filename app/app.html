@@ -44,6 +44,15 @@
 
       <p id="error" class="error" hidden></p>
 
+      <section id="done" class="done-banner" hidden role="status">
+        <p id="done-text" class="done-text"></p>
+        <p id="done-note" class="done-note"></p>
+        <div class="done-actions">
+          <button id="undo" class="secondary" type="button">Undo</button>
+          <a id="open-trash" class="link" href="https://mail.google.com/mail/u/0/#trash" target="_blank" rel="noopener noreferrer">Open Gmail Trash</a>
+        </div>
+      </section>
+
       <section id="overview" class="overview" hidden></section>
 
       <section id="results" hidden>
@@ -66,6 +75,7 @@
         <table class="senders">
           <thead>
             <tr>
+              <th class="check"><input id="select-all" type="checkbox" aria-label="Select all senders shown" /></th>
               <th>Sender</th>
               <th>Bucket</th>
               <th class="num">Emails</th>
@@ -78,10 +88,41 @@
         </table>
 
         <p class="note">
-          Sizes marked ~ are estimates based on the sample. Deleting arrives in Phase 2. This version only scans and
-          groups, and it can't change your mailbox.
+          Sizes marked ~ are estimates based on the sample. Starred emails are never moved to Trash.
         </p>
       </section>
+
+      <div id="action-bar" class="action-bar" hidden>
+        <p id="selection-text" class="selection-text"></p>
+        <div class="action-buttons">
+          <button id="clear-selection" class="secondary" type="button">Clear</button>
+          <button id="trash" class="danger" type="button">Move to Trash</button>
+        </div>
+      </div>
+
+      <dialog id="confirm" class="confirm" aria-labelledby="confirm-title">
+        <h2 id="confirm-title"></h2>
+        <ul class="confirm-points">
+          <li>They go to Gmail's <strong>Trash</strong>, not deleted. You can restore them from Trash any time in the next 30 days.</li>
+          <li>After 30 days, Gmail deletes them permanently.</li>
+          <li id="confirm-kept"></li>
+          <li>Your storage space comes back once they leave Trash: after 30 days, or right away if you empty Gmail's Trash yourself.</li>
+        </ul>
+        <p class="confirm-from">From:</p>
+        <ul id="confirm-senders" class="confirm-senders"></ul>
+        <label id="confirm-big" class="confirm-big" hidden>
+          <input id="confirm-big-check" type="checkbox" />
+          <span id="confirm-big-text"></span>
+        </label>
+        <div id="confirm-progress" class="confirm-progress" hidden>
+          <div class="progress"><div id="confirm-bar" class="progress-bar"></div></div>
+          <p id="confirm-status" class="status"></p>
+        </div>
+        <div class="confirm-actions">
+          <button id="confirm-cancel" class="secondary" type="button">Cancel</button>
+          <button id="confirm-go" class="danger" type="button"></button>
+        </div>
+      </dialog>
     </main>
 
     <script type="module" src="app.js"></script>

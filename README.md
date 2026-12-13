@@ -10,12 +10,12 @@ EmailDump is a free, open-source Chrome extension that scans your Gmail inbox, g
 
 ## Status
 
-**Phase 1: prototype.** EmailDump can sign in, smart-scan your whole mailbox, sort senders into buckets and rank them by email count, size or unread count. It is **read-only** and cannot change your inbox yet. Deleting arrives in Phase 2.
+**Phase 2: cleanup MVP.** EmailDump can smart-scan your whole mailbox, sort senders into buckets, and move the senders you pick to Gmail's Trash, with a confirmation step and Undo.
 
 | Phase | Goal | Status |
 | --- | --- | --- |
-| 1. Prototype | Your inbox, grouped by sender | In progress |
-| 2. Cleanup MVP | Select and trash safely, with protections | Planned |
+| 1. Prototype | Your inbox, grouped by sender | Done |
+| 2. Cleanup MVP | Select and trash safely, with protections | In progress |
 | 3. Private beta | Up to 100 testers, submit for Google verification | Planned |
 | 4. Public launch | Chrome Web Store | Planned |
 
@@ -30,6 +30,19 @@ Gmail limits each user to 6,000 "quota units" per minute. Reading one email's he
 Senders the sample missed (usually people who emailed once or twice) are summed into an "Everything else" line. For an 89,000-email mailbox with a 1,000-email sample, the whole scan takes about 5 minutes.
 
 Emails are sorted into buckets with ordered rules (`src/classify.js`): Promotions, Social, Newsletters, Notifications, Receipts, Other. Starred emails are always kept and never suggested for deletion. A sender is only filed under **Protected** when every one of their emails is starred.
+
+## Moving emails to Trash
+
+1. Tick senders in the table, or use the header checkbox to tick every sender in the current bucket. A bar at the bottom shows how many emails, from how many senders, and roughly how much space.
+2. Click **Move to Trash**. A confirmation explains that emails go to Gmail's **Trash**, not deleted: they can be restored for 30 days, and storage comes back once they leave Trash. Over 10,000 emails, you also tick "I understand".
+3. Emails move in batches of 1,000 with one `batchModify` call each (50 quota units per 1,000 emails), so tens of thousands take well under a minute. If Gmail refuses the bulk call, EmailDump falls back to one email at a time, which is much slower.
+4. **Undo** puts everything back from Trash. It stays available until your next trash action or a new scan.
+
+Safety rules:
+
+- **Starred emails are never moved**, even when their sender is selected.
+- EmailDump only uses the `gmail.modify` permission. It can't permanently delete anything and never empties your Trash.
+- Only senders that have been fully counted can be selected, so the counts you confirm are the emails that move.
 
 ### Speed and rate limits
 
@@ -56,6 +69,10 @@ You need Google Chrome, Node.js 18+ (for tests only) and a Google account.
 
 > A Chrome extension's OAuth client ID is not a secret, so it's fine to commit. Never commit client *secrets*, `.pem` keys or tokens.
 
+### Permission for moving emails
+
+Phase 2 asks for `https://www.googleapis.com/auth/gmail.modify` instead of `gmail.readonly`. In the Google Cloud Console, under **Google Auth Platform → Data Access** (older consoles: **OAuth consent screen → Scopes**), add the `gmail.modify` scope. The next time you scan, Google asks you to approve the new permission.
+
 ### 3. Try it
 
 1. Back on `chrome://extensions`, click the reload icon on EmailDump.
@@ -76,11 +93,12 @@ The tests cover the pure logic (parsing, classification, grouping) and don't nee
 manifest.json        Extension configuration and permissions
 src/background.js    Opens the app tab when the toolbar icon is clicked
 src/auth.js          Google sign-in (chrome.identity)
-src/gmail.js         Gmail API calls, adaptive rate limiter, retries
+src/gmail.js         Gmail API calls, adaptive rate limiter, retries, trash/restore
 src/scan.js          Smart scan: count, sample, count each sender
 src/parse.js         Raw Gmail message -> plain object
 src/classify.js      Rule-based buckets
 src/group.js         Group by sender, merge sample + searches, rank, totals
+src/select.js        Selection totals, and updating results after trashing
 app/                 The app page (HTML, CSS, JS)
 test/                Unit tests (node --test)
 ```
