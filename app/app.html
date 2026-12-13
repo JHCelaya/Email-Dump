@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EmailDump</title>
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div>
+        <h1>EmailDump</h1>
+        <p class="tagline">Get rid of 1000s of emails in seconds. Your emails never leave your computer.</p>
+      </div>
+    </header>
+
+    <main>
+      <section class="controls">
+        <label>
+          Scan the newest
+          <select id="limit">
+            <option value="1000" selected>1,000 emails</option>
+            <option value="5000">5,000 emails</option>
+            <option value="20000">20,000 emails</option>
+            <option value="Infinity">All emails</option>
+          </select>
+        </label>
+        <button id="scan" class="primary">Scan my inbox</button>
+      </section>
+
+      <section id="progress-wrap" class="progress-wrap" hidden>
+        <div class="progress"><div id="progress-bar" class="progress-bar"></div></div>
+        <p id="status" class="status"></p>
+      </section>
+
+      <p id="error" class="error" hidden></p>
+
+      <section id="results" hidden>
+        <div class="summary" id="summary"></div>
+
+        <div class="buckets" id="buckets" role="tablist" aria-label="Filter by bucket"></div>
+
+        <div class="table-head">
+          <h2 id="table-title">All senders</h2>
+          <label>
+            Sort by
+            <select id="sort">
+              <option value="count">Most emails</option>
+              <option value="bytes">Most space</option>
+              <option value="unread">Most unread</option>
+            </select>
+          </label>
+        </div>
+
+        <table class="senders">
+          <thead>
+            <tr>
+              <th>Sender</th>
+              <th>Bucket</th>
+              <th class="num">Emails</th>
+              <th class="num">Unread</th>
+              <th class="num">Size</th>
+            </tr>
+          </thead>
+          <tbody id="sender-rows"></tbody>
+        </table>
+
+        <p class="note">Deleting arrives in Phase 2. This version only scans and groups, and it can't change your inbox.</p>
+      </section>
+    </main>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

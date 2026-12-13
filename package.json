@@ -1,0 +1,14 @@
+{
+  "name": "emaildump",
+  "version": "0.1.0",
+  "description": "Free, open-source Chrome extension to bulk-clean your Gmail inbox. Your emails never leave your computer.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}

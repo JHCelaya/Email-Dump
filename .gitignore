@@ -1,0 +1,10 @@
+node_modules/
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+
+# Packaged extension builds and signing keys: never commit these
+*.zip
+*.crx
+*.pem
