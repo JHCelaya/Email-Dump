@@ -40,6 +40,8 @@ export async function smartScan(token, { sampleSize = 1000, signal, onUpdate = (
     // ID sets, kept so totals can be updated after emails are trashed.
     unreadIds: new Set(),
     starredIds: new Set(),
+    // Which emails are in the inbox, so Undo can put them back there.
+    inboxIds: new Set(),
     categoryIds: {},
   };
   const emit = () => onUpdate({ ...state });
@@ -60,6 +62,7 @@ export async function smartScan(token, { sampleSize = 1000, signal, onUpdate = (
   const starredIds = new Set(await listIds(token, { q: 'is:starred', signal }));
   state.starredIds = starredIds;
   state.starredEmails = starredIds.size;
+  state.inboxIds = new Set(await listIds(token, { q: 'in:inbox', signal }));
   emit();
 
   for (const c of GMAIL_CATEGORIES) {

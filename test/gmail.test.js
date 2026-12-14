@@ -132,3 +132,56 @@ test('isAuthError covers expired tokens and missing permissions', () => {
   assert.equal(isAuthError({ code: 'AUTH_EXPIRED' }), true);
   assert.equal(isAuthError(new Error('other')), false);
 });
+
+import { trashMessages, restoreMessages } from '../src/gmail.js';
+import { applyTrash } from '../src/select.js';
+
+// A tiny fake Gmail that behaves like the real one: adding TRASH also
+// removes INBOX, and removing TRASH does not bring INBOX back.
+function fakeGmail(messages) {
+  return async (url, init) => {
+    assert.ok(url.endsWith('/messages/batchModify'));
+    const body = JSON.parse(init.body);
+    for (const id of body.ids) {
+      const labels = messages.get(id);
+      for (const l of body.removeLabelIds ?? []) labels.delete(l);
+      for (const l of body.addLabelIds ?? []) labels.add(l);
+      if (body.addLabelIds?.includes('TRASH')) labels.delete('INBOX');
+    }
+    return new Response(null, { status: 204 });
+  };
+}
+
+test('Undo puts inbox emails back in the inbox and leaves archived ones archived', async () => {
+  const messages = new Map([
+    ['i1', new Set(['INBOX', 'CATEGORY_PROMOTIONS'])],
+    ['i2', new Set(['INBOX'])],
+    ['a1', new Set(['CATEGORY_PROMOTIONS'])], // archived before cleanup
+  ]);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = fakeGmail(messages);
+  try {
+    const ids = ['i1', 'i2', 'a1'];
+    await trashMessages('t', ids);
+    for (const id of ids) assert.ok(messages.get(id).has('TRASH'));
+    assert.ok(!messages.get('i1').has('INBOX')); // Gmail took them out of the inbox
+
+    await restoreMessages('t', ids, { inboxIds: new Set(['i1', 'i2']) });
+    assert.deepEqual([...messages.get('i1')].sort(), ['CATEGORY_PROMOTIONS', 'INBOX']);
+    assert.deepEqual([...messages.get('i2')], ['INBOX']);
+    assert.deepEqual([...messages.get('a1')], ['CATEGORY_PROMOTIONS']); // still archived, not dumped in the inbox
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('applyTrash keeps the inbox list in step', () => {
+  const scan = {
+    totalEmails: 3,
+    groups: [],
+    unreadIds: new Set(),
+    inboxIds: new Set(['i1', 'i2']),
+    categoryIds: {},
+  };
+  assert.deepEqual([...applyTrash(scan, ['i1']).inboxIds], ['i2']);
+});
