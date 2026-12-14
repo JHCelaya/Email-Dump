@@ -466,7 +466,9 @@ async function undo() {
   };
 
   try {
-    await moveWithRetry(restoreMessages, action.ids, onProgress);
+    // Emails that were in the inbox go back to the inbox, not just out of Trash.
+    const restore = (token, ids, opts) => restoreMessages(token, ids, { ...opts, inboxIds: action.prev.inboxIds });
+    await moveWithRetry(restore, action.ids, onProgress);
     ui.scan = action.prev;
     ui.lastAction = null;
     setBusy(false);

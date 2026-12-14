@@ -303,12 +303,17 @@ function isBulkTrashRefused(err) {
 // Move (`toTrash` = true) or restore (`toTrash` = false) messages.
 // Tries one batchModify call per 1,000 emails. If Gmail rejects the TRASH
 // label in bulk, falls back to trashing one email at a time.
+// Note: when TRASH is added, Gmail removes the INBOX label by itself. Taking
+// TRASH off again does NOT bring INBOX back, so a restore must add INBOX
+// (`addInbox`) for the emails that were in the inbox before.
 // onProgress(done, total, method). Returns { done, method }.
 // If it fails partway, the error carries `err.doneIds`: the IDs already moved.
-async function moveTrash(token, ids, toTrash, { signal, onProgress } = {}) {
+async function moveTrash(token, ids, toTrash, { signal, onProgress, addInbox = false } = {}) {
   const doneIds = [];
   const report = (method) => onProgress?.(doneIds.length, ids.length, method);
-  const label = { ids: [], [toTrash ? 'addLabelIds' : 'removeLabelIds']: ['TRASH'] };
+  const label = toTrash
+    ? { addLabelIds: ['TRASH'] }
+    : { removeLabelIds: ['TRASH'], ...(addInbox ? { addLabelIds: ['INBOX'] } : {}) };
 
   try {
     let method = 'batch';
@@ -368,6 +373,21 @@ export function trashMessages(token, ids, options) {
   return moveTrash(token, ids, true, options);
 }
 
-export function restoreMessages(token, ids, options) {
-  return moveTrash(token, ids, false, options);
+// Take messages out of Trash. Those listed in `inboxIds` (the emails that
+// were in the inbox before they were trashed) go back to the inbox; the rest
+// return to wherever they were (All Mail, labels).
+export async function restoreMessages(token, ids, { inboxIds = new Set(), signal, onProgress } = {}) {
+  const toInbox = ids.filter((id) => inboxIds.has(id));
+  const elsewhere = ids.filter((id) => !inboxIds.has(id));
+  const done = [];
+  const progressFrom = (offset) => (d, _t, m) => onProgress?.(offset + d, ids.length, m);
+  try {
+    await moveTrash(token, toInbox, false, { signal, addInbox: true, onProgress: progressFrom(0) });
+    done.push(...toInbox);
+    await moveTrash(token, elsewhere, false, { signal, onProgress: progressFrom(toInbox.length) });
+    return { done: ids.length };
+  } catch (err) {
+    err.doneIds = [...done, ...(err.doneIds ?? [])];
+    throw err;
+  }
 }

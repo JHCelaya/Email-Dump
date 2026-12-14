@@ -36,7 +36,7 @@ Emails are sorted into buckets with ordered rules (`src/classify.js`): Promotion
 1. Tick senders in the table, or use the header checkbox to tick every sender in the current bucket. A bar at the bottom shows how many emails, from how many senders, and roughly how much space.
 2. Click **Move to Trash**. A confirmation explains that emails go to Gmail's **Trash**, not deleted: they can be restored for 30 days, and storage comes back once they leave Trash. Over 10,000 emails, you also tick "I understand".
 3. Emails move in batches of 1,000 with one `batchModify` call each (50 quota units per 1,000 emails), so tens of thousands take well under a minute. If Gmail refuses the bulk call, EmailDump falls back to one email at a time, which is much slower.
-4. **Undo** puts everything back from Trash. It stays available until your next trash action or a new scan.
+4. **Undo** puts everything back from Trash, and emails that were in your inbox go back to the inbox. (Gmail removes the Inbox label when mail is trashed, so EmailDump records which emails were in the inbox during the scan.) Undo stays available until your next trash action or a new scan.
 
 Safety rules:
 

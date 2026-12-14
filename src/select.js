@@ -39,6 +39,7 @@ export function applyTrash(scan, trashedIds) {
   const trashed = trashedIds instanceof Set ? trashedIds : new Set(trashedIds);
   const keep = (id) => !trashed.has(id);
   const unreadIds = new Set([...scan.unreadIds].filter(keep));
+  const inboxIds = new Set([...(scan.inboxIds ?? [])].filter(keep));
 
   const groups = [];
   for (const g of scan.groups) {
@@ -73,6 +74,7 @@ export function applyTrash(scan, trashedIds) {
     totalEmails,
     unreadIds,
     unreadEmails: unreadIds.size,
+    inboxIds,
     categoryIds,
     categories,
     coverage: coverage(groups, totalEmails),
