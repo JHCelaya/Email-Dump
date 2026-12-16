@@ -17,4 +17,5 @@ Free, open-source Chrome extension (Manifest V3) that scans Gmail, groups emails
 ## Commands
 
 - `npm test`: run unit tests (Node 18+).
+- `npm run package`: build `dist/emaildump-<version>.zip` for the Chrome Web Store. Strips `"key"` from the manifest; refuses a placeholder client ID. Files the extension needs must live in `app/`, `src/` or `icons/` (see `INCLUDE` in `scripts/package.js`).
 - Load in Chrome: `chrome://extensions` → Developer mode → Load unpacked → this folder.
