@@ -4,6 +4,8 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 
+dist/
+
 # Packaged extension builds and signing keys: never commit these
 *.zip
 *.crx

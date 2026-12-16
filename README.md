@@ -98,6 +98,14 @@ If deleting fails with **"Request had insufficient authentication scopes"**, Chr
 2. Click the EmailDump icon in the toolbar. Pin it from the puzzle-piece menu if you don't see it.
 3. Click **Scan my inbox** and approve the Google sign-in. Because the app is in Testing, Google shows an "unverified app" warning. That's expected for your own test project.
 
+### Publish to the Chrome Web Store
+
+1. In `manifest.json`, raise `"version"` (every upload needs a higher number than the last).
+2. Run `npm run package`. It builds `dist/emaildump-<version>.zip` with only what the extension needs and **removes the `"key"` line**, which the store doesn't accept.
+3. Upload the zip in the [Chrome Web Store developer dashboard](https://chrome.google.com/webstore/devconsole) and submit it for review.
+
+Keep `"key"` in your local `manifest.json`: it makes the copy you load with **Load unpacked** use the same extension ID as the store version, so one OAuth client ID works for both.
+
 ### Run the tests
 
 ```bash
@@ -121,6 +129,7 @@ src/select.js        Selection totals, updating results after trashing, unsubscr
 src/unsubscribe.js   One-click unsubscribe requests and the remembered list
 app/                 The app page (HTML, CSS, JS)
 test/                Unit tests (node --test)
+scripts/package.js   Builds the Chrome Web Store zip (npm run package)
 ```
 
 ## Contributing
