@@ -1,8 +1,8 @@
 # EmailDump
 
-**Get rid of 1000s of emails in seconds.**
+**Clear out thousands of emails in minutes.**
 
-EmailDump is a free, open-source Chrome extension that scans your Gmail inbox, groups thousands of emails by sender and category, and (soon) lets you mass-delete what you don't want in a few clicks.
+EmailDump is a free, open-source Chrome extension that scans your Gmail inbox, groups thousands of emails by sender and category, and lets you move what you don't want to Trash and unsubscribe from it in a few clicks.
 
 - **Private by design:** everything runs in your browser. Your emails never reach a server, because EmailDump doesn't have one.
 - **No AI, no cost:** emails are sorted with simple rules, Gmail's own categories and sender grouping, so the extension can stay free for everyone.
@@ -30,6 +30,21 @@ Gmail limits each user to 6,000 "quota units" per minute. Reading one email's he
 Senders the sample missed (usually people who emailed once or twice) are summed into an "Everything else" line. For an 89,000-email mailbox with a 1,000-email sample, the whole scan takes about 5 minutes.
 
 Emails are sorted into buckets with ordered rules (`src/classify.js`): Promotions, Social, Newsletters, Notifications, Receipts, Other. Starred emails are always kept and never suggested for deletion. A sender is only filed under **Protected** when every one of their emails is starred.
+
+## Unsubscribing
+
+Tick senders the same way as for deleting, then click **Unsubscribe** in the bar at the bottom. The **Unsubscribe** column shows what each sender offers, read from the `List-Unsubscribe` header of their newest sampled email:
+
+| Column says | What happens |
+| --- | --- |
+| **One-click** | EmailDump sends the sender's own one-click unsubscribe request ([RFC 8058](https://www.rfc-editor.org/rfc/rfc8058)), the same kind Gmail's Unsubscribe button uses. |
+| **Web page** | A button opens the sender's unsubscribe page in a new tab; you finish there. |
+| **By email** | A button opens a pre-filled Gmail draft; you press Send. EmailDump can't send email itself. |
+| **—** | The sender offers no unsubscribe option. You can still move their emails to Trash. |
+
+Unsubscribing doesn't remove existing emails; the senders stay selected so you can move their emails to Trash next. EmailDump remembers who you unsubscribed from in your browser only (`chrome.storage.local`).
+
+A one-click request is a POST with exactly the body `List-Unsubscribe=One-Click`, sent to the sender's own https address with no cookies and no referrer. It's the only time EmailDump contacts anyone other than Gmail, and only after you confirm. Unsafe links (anything but https, or malformed email addresses) are ignored.
 
 ## Moving emails to Trash
 
@@ -102,7 +117,8 @@ src/scan.js          Smart scan: count, sample, count each sender
 src/parse.js         Raw Gmail message -> plain object
 src/classify.js      Rule-based buckets
 src/group.js         Group by sender, merge sample + searches, rank, totals
-src/select.js        Selection totals, and updating results after trashing
+src/select.js        Selection totals, updating results after trashing, unsubscribe plan
+src/unsubscribe.js   One-click unsubscribe requests and the remembered list
 app/                 The app page (HTML, CSS, JS)
 test/                Unit tests (node --test)
 ```

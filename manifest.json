@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "EmailDump",
-  "version": "0.2.0",
-  "description": "Get rid of 1000s of emails in seconds. Scan, group and clean your Gmail inbox. Your emails never leave your computer.",
-  "permissions": ["identity"],
+  "version": "0.3.0",
+  "description": "Clear out thousands of emails in minutes. Scan, group, trash and unsubscribe in Gmail. Your emails never leave your computer.",
+  "permissions": ["identity", "storage"],
   "host_permissions": ["https://gmail.googleapis.com/*"],
   "background": {
     "service_worker": "src/background.js",
