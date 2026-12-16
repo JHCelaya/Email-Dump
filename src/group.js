@@ -19,6 +19,8 @@ export function groupBySender(messages) {
         protectedCount: 0,
         bucketVotes: {},
         ids: [],
+        unsubscribe: null,
+        unsubscribeTime: -Infinity,
       };
       senders.set(key, s);
     }
@@ -31,6 +33,14 @@ export function groupBySender(messages) {
     if (isProtected(msg)) s.protectedCount++;
     s.bucketVotes[bucket] = (s.bucketVotes[bucket] ?? 0) + 1;
     if (!s.name && msg.fromName) s.name = msg.fromName;
+    // Use the newest email's unsubscribe link: old links can expire.
+    if (msg.unsubscribe) {
+      const t = Date.parse(msg.date) || 0;
+      if (t >= s.unsubscribeTime) {
+        s.unsubscribe = msg.unsubscribe;
+        s.unsubscribeTime = t;
+      }
+    }
   }
 
   // A sender's bucket is whichever kind most of their emails are. Starred
@@ -39,7 +49,7 @@ export function groupBySender(messages) {
   const groups = [...senders.values()].map((s) => {
     const votes = Object.entries(s.bucketVotes);
     votes.sort((a, b) => b[1] - a[1] || BUCKETS.indexOf(a[0]) - BUCKETS.indexOf(b[0]));
-    const { bucketVotes, ...rest } = s;
+    const { bucketVotes, unsubscribeTime, ...rest } = s;
     const contentBucket = votes[0][0];
     return { ...rest, contentBucket, bucket: s.protectedCount === s.count ? 'Protected' : contentBucket };
   });
@@ -101,6 +111,7 @@ export function buildSenderGroups({ sampleMessages, senderIds = new Map(), unrea
       name: g.name,
       bucket: protectedCount === ids.length ? 'Protected' : g.contentBucket,
       contentBucket: g.contentBucket,
+      unsubscribe: g.unsubscribe ?? null,
       count: ids.length,
       unread,
       protectedCount,

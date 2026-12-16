@@ -3,7 +3,7 @@
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
 
 // Headers we ask Gmail for. Everything else is skipped to keep scans fast.
-const HEADERS = ['From', 'Subject', 'Date', 'List-Unsubscribe'];
+const HEADERS = ['From', 'Subject', 'Date', 'List-Unsubscribe', 'List-Unsubscribe-Post'];
 
 // Gmail charges "quota units" per call and allows 6,000 units per minute
 // per user. Searching is cheap; reading an email's headers is not.

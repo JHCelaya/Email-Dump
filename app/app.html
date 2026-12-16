@@ -10,8 +10,9 @@
     <header class="top">
       <div>
         <h1>EmailDump</h1>
-        <p class="tagline">Get rid of 1000s of emails in seconds. Your emails never leave your computer.</p>
+        <p class="tagline">Clear out thousands of emails in minutes. Your emails never leave your computer.</p>
       </div>
+      <button id="show-welcome" class="text-button" type="button">Privacy &amp; safety</button>
     </header>
 
     <main>
@@ -78,6 +79,7 @@
               <th class="check"><input id="select-all" type="checkbox" aria-label="Select all senders shown" /></th>
               <th>Sender</th>
               <th>Bucket</th>
+              <th>Unsubscribe</th>
               <th class="num">Emails</th>
               <th class="num">Unread</th>
               <th class="num">Size</th>
@@ -96,6 +98,7 @@
         <p id="selection-text" class="selection-text"></p>
         <div class="action-buttons">
           <button id="clear-selection" class="secondary" type="button">Clear</button>
+          <button id="unsubscribe" class="light" type="button">Unsubscribe</button>
           <button id="trash" class="danger" type="button">Move to Trash</button>
         </div>
       </div>
@@ -124,6 +127,47 @@
         </div>
       </dialog>
     </main>
+
+    <dialog id="unsub" class="confirm" aria-labelledby="unsub-title">
+      <h2 id="unsub-title"></h2>
+      <ul id="unsub-points" class="confirm-points"></ul>
+      <ul id="unsub-results" class="unsub-results" hidden></ul>
+      <p id="unsub-hint" class="unsub-hint" hidden></p>
+      <div class="confirm-actions">
+        <button id="unsub-cancel" class="secondary" type="button">Cancel</button>
+        <button id="unsub-go" class="primary" type="button"></button>
+      </div>
+    </dialog>
+
+    <dialog id="welcome" class="confirm welcome" aria-labelledby="welcome-title">
+      <h2 id="welcome-title">Welcome to EmailDump</h2>
+      <p class="welcome-lead">
+        Clear out thousands of emails in minutes. EmailDump finds the senders filling up your Gmail and lets you clean
+        them out in a few clicks.
+      </p>
+
+      <h3>How it works</h3>
+      <ol class="welcome-steps">
+        <li><strong>Scan.</strong> EmailDump counts your mailbox and finds who sends you the most.</li>
+        <li><strong>Choose.</strong> Tick the senders you don't want. Everything else stays as it is.</li>
+        <li><strong>Clean up.</strong> Move their emails to Trash, and unsubscribe so they stop coming.</li>
+      </ol>
+
+      <h3>Your privacy and safety</h3>
+      <ul class="welcome-points">
+        <li><strong>Your emails never leave your computer.</strong> EmailDump runs entirely in your browser and has no servers. It talks to Gmail directly.</li>
+        <li><strong>It only reads email headers</strong> (sender, subject, date), never what your emails say.</li>
+        <li><strong>Nothing is uploaded, sold or shared.</strong> No ads, no tracking, no accounts. The little it remembers, like who you unsubscribed from, stays in your browser.</li>
+        <li><strong>Nothing is deleted for good.</strong> Emails go to Gmail's Trash, where you can restore them for 30 days, and Undo puts them right back.</li>
+        <li><strong>Starred emails are never touched.</strong></li>
+        <li><strong>Nothing happens without your OK.</strong> Every cleanup and unsubscribe asks you to confirm first. When you unsubscribe, EmailDump sends only the sender's own unsubscribe request, nothing else.</li>
+        <li><strong>Open source.</strong> Anyone can read the code on <a href="https://github.com/JHCelaya/Email-Dump" target="_blank" rel="noopener noreferrer">GitHub</a>.</li>
+      </ul>
+
+      <div class="confirm-actions">
+        <button id="welcome-go" class="primary" type="button">Get started</button>
+      </div>
+    </dialog>
 
     <script type="module" src="app.js"></script>
   </body>

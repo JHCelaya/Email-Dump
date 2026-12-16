@@ -80,3 +80,28 @@ export function applyTrash(scan, trashedIds) {
     coverage: coverage(groups, totalEmails),
   };
 }
+
+// ---------- unsubscribe ----------
+
+// Sort the selected senders by how they can be unsubscribed.
+//   done: Set of sender emails already unsubscribed (remembered locally)
+export function planUnsubscribe(groups, selected, done = new Set()) {
+  const plan = { oneClick: [], link: [], email: [], none: [], already: [] };
+  for (const g of groups) {
+    if (!selected.has(g.email)) continue;
+    if (done.has(g.email)) plan.already.push(g);
+    else if (!g.unsubscribe) plan.none.push(g);
+    else if (g.unsubscribe.method === 'one-click') plan.oneClick.push(g);
+    else if (g.unsubscribe.method === 'link') plan.link.push(g);
+    else plan.email.push(g);
+  }
+  return plan;
+}
+
+// A Gmail compose window pre-filled with the sender's unsubscribe email.
+// The user still clicks Send themselves; EmailDump can't send email.
+export function gmailComposeUrl({ to, subject = 'unsubscribe', body = '' }) {
+  const params = new URLSearchParams({ view: 'cm', fs: '1', to, su: subject });
+  if (body) params.set('body', body);
+  return `https://mail.google.com/mail/?${params}`;
+}

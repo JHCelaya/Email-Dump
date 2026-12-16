@@ -6,7 +6,8 @@ import { getToken, clearToken, isAuthError } from '../src/auth.js';
 import { setWaitListener, estimateSeconds, COST, trashMessages, restoreMessages } from '../src/gmail.js';
 import { smartScan } from '../src/scan.js';
 import { rankSenders, summarizeBuckets } from '../src/group.js';
-import { summarizeSelection, topSelected, applyTrash } from '../src/select.js';
+import { summarizeSelection, topSelected, applyTrash, planUnsubscribe, gmailComposeUrl } from '../src/select.js';
+import { oneClickUnsubscribeAll, loadUnsubscribed, rememberUnsubscribed } from '../src/unsubscribe.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -19,6 +20,7 @@ const ui = {
   selected: new Set(), // sender emails ticked for trashing
   busy: false, // true while moving emails to or from Trash
   lastAction: null, // { prev, ids } for Undo
+  unsubscribed: new Map(), // sender email -> { at, method }, kept in this browser
 };
 
 // Above this many emails, the confirm dialog asks for an extra tick.
@@ -287,6 +289,7 @@ function renderTable() {
       el('td', { className: 'check' }, box),
       senderCell,
       el('td', { textContent: g.bucket }),
+      unsubscribeCell(g),
       countCell,
       el('td', { className: g.exact ? 'num' : 'num pending', textContent: g.exact ? nf.format(g.unread) : '…' }),
       el('td', { className: 'num', textContent: g.exact ? `~${formatBytes(g.bytes)}` : '…' })
@@ -302,7 +305,7 @@ function renderTable() {
           el(
             'tr',
             {},
-            el('td', { colSpan: 3, textContent: 'Everything else (senders not in the sample)' }),
+            el('td', { colSpan: 4, textContent: 'Everything else (senders not in the sample)' }),
             el('td', { className: 'num', textContent: nf.format(other) }),
             el('td', { colSpan: 2 })
           ),
@@ -332,6 +335,12 @@ function renderActionBar() {
     ...(sel.kept > 0 ? [el('span', { className: 'kept', textContent: ` · ${nf.format(sel.kept)} starred will be kept` })] : [])
   );
   $('trash').disabled = sel.emails === 0 || ui.busy || ui.controller !== null;
+
+  const plan = planUnsubscribe(ui.scan.groups, ui.selected, ui.unsubscribed);
+  const canUnsub = plan.oneClick.length + plan.link.length + plan.email.length;
+  $('unsubscribe').textContent = canUnsub ? `Unsubscribe (${nf.format(canUnsub)})` : 'Unsubscribe';
+  $('unsubscribe').disabled = canUnsub === 0 || ui.busy || ui.controller !== null;
+  $('unsubscribe').title = canUnsub === 0 ? 'None of the selected senders offer an unsubscribe option you haven’t used yet' : '';
   $('trash').textContent = sel.emails ? `Move ${nf.format(sel.emails)} to Trash` : 'Move to Trash';
 }
 
@@ -508,6 +517,201 @@ $('confirm').addEventListener('cancel', (e) => {
   if (ui.busy) e.preventDefault();
 });
 $('undo').addEventListener('click', undo);
+
+// ---------- unsubscribe ----------
+
+const METHOD_LABEL = { 'one-click': 'One-click', link: 'Web page', email: 'By email' };
+
+function unsubscribeCell(g) {
+  const done = ui.unsubscribed.get(g.email);
+  if (done) {
+    return el('td', {}, el('span', { className: 'unsub-tag done', textContent: done.method === 'one-click' ? '✓ Unsubscribed' : '✓ Link opened' }));
+  }
+  const label = g.unsubscribe ? METHOD_LABEL[g.unsubscribe.method] : '—';
+  const td = el('td', {}, el('span', { className: 'unsub-tag', textContent: label }));
+  if (!g.unsubscribe) td.title = 'This sender doesn’t offer an unsubscribe option';
+  return td;
+}
+
+async function markUnsubscribed(g, method) {
+  ui.unsubscribed.set(g.email, { at: new Date().toISOString(), method });
+  try {
+    await rememberUnsubscribed(ui.unsubscribed);
+  } catch (err) {
+    console.warn('Could not save unsubscribe list', err);
+  }
+}
+
+let unsubPlan = null;
+let unsubRunning = false;
+
+function point(text) {
+  return el('li', { textContent: text });
+}
+
+function openUnsubscribe() {
+  unsubPlan = planUnsubscribe(ui.scan.groups, ui.selected, ui.unsubscribed);
+  const { oneClick, link, email, none, already } = unsubPlan;
+  const n = oneClick.length + link.length + email.length;
+  if (n === 0) return;
+
+  $('unsub-title').textContent = `Unsubscribe from ${plural(n, 'sender')}?`;
+  const points = [];
+  if (oneClick.length) {
+    points.push(
+      point(
+        `${plural(oneClick.length, 'sender')} can be unsubscribed automatically. EmailDump sends each one its own one-click unsubscribe request, the same kind Gmail’s Unsubscribe button uses.`
+      )
+    );
+  }
+  if (link.length + email.length) {
+    points.push(
+      point(
+        `${plural(link.length + email.length, 'sender')} need${link.length + email.length === 1 ? 's' : ''} one more step from you: open their unsubscribe page, or send a pre-filled unsubscribe email from Gmail.`
+      )
+    );
+  }
+  if (none.length) {
+    points.push(point(`${plural(none.length, 'sender')} don’t offer a way to unsubscribe. You can still move their emails to Trash.`));
+  }
+  if (already.length) points.push(point(`You’ve already unsubscribed from ${plural(already.length, 'sender')}.`));
+  points.push(point('Unsubscribing stops new emails. It doesn’t remove the ones you already have.'));
+  $('unsub-points').replaceChildren(...points);
+  $('unsub-points').hidden = false;
+
+  $('unsub-results').hidden = true;
+  $('unsub-hint').hidden = true;
+  $('unsub-cancel').hidden = false;
+  $('unsub-cancel').disabled = false;
+  $('unsub-go').disabled = false;
+  $('unsub-go').textContent = oneClick.length ? `Unsubscribe from ${plural(n, 'sender')}` : 'Continue';
+  $('unsub-go').onclick = runUnsubscribe;
+  $('unsub').showModal();
+}
+
+function resultRow(g) {
+  const state = el('span', { className: 'state' });
+  const li = el('li', {}, el('span', { className: 'who', textContent: g.name || g.email, title: g.email }), state);
+  return { li, state };
+}
+
+// A button that opens the sender's page or a Gmail draft, then marks them.
+function manualButton(g, row, kind) {
+  const isEmail = kind === 'email';
+  const btn = el('button', { className: 'secondary', type: 'button', textContent: isEmail ? 'Write unsubscribe email' : 'Open unsubscribe page' });
+  btn.addEventListener('click', async () => {
+    const url = isEmail ? gmailComposeUrl(g.unsubscribe.mailto) : g.unsubscribe.url;
+    window.open(url, '_blank', 'noopener,noreferrer');
+    btn.remove();
+    row.state.className = 'state ok';
+    row.state.textContent = isEmail ? 'Draft opened, press Send' : 'Page opened';
+    await markUnsubscribed(g, kind);
+    renderTable();
+  });
+  return btn;
+}
+
+async function runUnsubscribe() {
+  const { oneClick, link, email } = unsubPlan;
+  unsubRunning = true;
+  $('unsub-points').hidden = true;
+  $('unsub-go').disabled = true;
+  $('unsub-cancel').hidden = true;
+  $('unsub-title').textContent = oneClick.length ? 'Unsubscribing…' : 'Finish unsubscribing';
+
+  const rows = [];
+  for (const g of oneClick) {
+    const row = resultRow(g);
+    row.state.textContent = 'Sending…';
+    rows.push([g, row]);
+  }
+  const manual = [];
+  for (const g of [...link, ...email]) {
+    const row = resultRow(g);
+    row.li.append(manualButton(g, row, g.unsubscribe.method));
+    manual.push(row);
+  }
+  $('unsub-results').replaceChildren(...rows.map(([, r]) => r.li), ...manual.map((r) => r.li));
+  $('unsub-results').hidden = false;
+
+  const rowFor = new Map(rows);
+  let sent = 0;
+  let failed = 0;
+  await oneClickUnsubscribeAll(oneClick, async (g, ok) => {
+    const row = rowFor.get(g);
+    if (ok) {
+      sent++;
+      row.state.className = 'state ok';
+      row.state.textContent = '✓ Unsubscribed';
+      await markUnsubscribed(g, 'one-click');
+    } else {
+      failed++;
+      row.state.className = 'state bad';
+      row.state.textContent = 'Couldn’t reach them';
+      if (g.unsubscribe.url) row.li.append(manualButton(g, row, 'link'));
+    }
+    renderTable();
+  });
+
+  unsubRunning = false;
+  const parts = [];
+  if (oneClick.length) parts.push(`Unsubscribed from ${plural(sent, 'sender')}.`);
+  if (failed) parts.push(`${plural(failed, 'sender')} didn’t respond; try their page instead.`);
+  $('unsub-title').textContent = oneClick.length ? 'Unsubscribe requests sent' : 'Finish unsubscribing';
+  $('unsub-hint').textContent = [
+    ...parts,
+    manual.length ? 'Use the buttons to finish the rest.' : '',
+    'Some senders take a few days to stop. Their existing emails are still here, and those senders are still selected, so you can move their emails to Trash next.',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  $('unsub-hint').hidden = false;
+  $('unsub-go').textContent = 'Done';
+  $('unsub-go').disabled = false;
+  $('unsub-go').onclick = () => $('unsub').close();
+}
+
+$('unsubscribe').addEventListener('click', openUnsubscribe);
+$('unsub-cancel').addEventListener('click', () => $('unsub').close());
+$('unsub').addEventListener('cancel', (e) => {
+  if (unsubRunning) e.preventDefault();
+});
+$('unsub').addEventListener('close', () => {
+  if (ui.scan?.groups.length) {
+    renderTable();
+    renderActionBar();
+  }
+});
+
+// ---------- welcome ----------
+
+async function welcomed() {
+  try {
+    const data = await globalThis.chrome?.storage?.local?.get('welcomed');
+    return Boolean(data?.welcomed);
+  } catch {
+    return false;
+  }
+}
+
+$('welcome-go').addEventListener('click', async () => {
+  $('welcome').close();
+  try {
+    await globalThis.chrome?.storage?.local?.set({ welcomed: true });
+  } catch {
+    // Not fatal: the welcome screen just shows again next time.
+  }
+});
+$('show-welcome').addEventListener('click', () => $('welcome').showModal());
+
+(async () => {
+  try {
+    ui.unsubscribed = await loadUnsubscribed();
+  } catch (err) {
+    console.warn('Could not load unsubscribe list', err);
+  }
+  if (!(await welcomed())) $('welcome').showModal();
+})();
 
 // ---------- wire up ----------
 
