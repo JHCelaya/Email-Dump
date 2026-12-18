@@ -130,6 +130,8 @@ src/unsubscribe.js   One-click unsubscribe requests and the remembered list
 app/                 The app page (HTML, CSS, JS)
 test/                Unit tests (node --test)
 scripts/package.js   Builds the Chrome Web Store zip (npm run package)
+icons/               Placeholder icon (16, 32, 48, 128 px)
+scripts/make_icons.py  Redraws the placeholder icon (needs cairocffi)
 ```
 
 ## Contributing
