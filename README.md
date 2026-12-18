@@ -130,6 +130,8 @@ src/unsubscribe.js   One-click unsubscribe requests and the remembered list
 app/                 The app page (HTML, CSS, JS)
 test/                Unit tests (node --test)
 scripts/package.js   Builds the Chrome Web Store zip (npm run package)
+store/screenshots/   Chrome Web Store screenshots (1280x800, fictional sample data)
+store/make_screenshots.py  Regenerates them from the real app (needs Python playwright)
 ```
 
 ## Contributing
