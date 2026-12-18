@@ -102,7 +102,8 @@ If deleting fails with **"Request had insufficient authentication scopes"**, Chr
 
 1. In `manifest.json`, raise `"version"` (every upload needs a higher number than the last).
 2. Run `npm run package`. It builds `dist/emaildump-<version>.zip` with only what the extension needs and **removes the `"key"` line**, which the store doesn't accept.
-3. Upload the zip in the [Chrome Web Store developer dashboard](https://chrome.google.com/webstore/devconsole) and submit it for review.
+3. Fill in the listing with the ready-to-paste text in [`store/listing.md`](store/listing.md).
+4. Upload the zip in the [Chrome Web Store developer dashboard](https://chrome.google.com/webstore/devconsole) and submit it for review.
 
 Keep `"key"` in your local `manifest.json`: it makes the copy you load with **Load unpacked** use the same extension ID as the store version, so one OAuth client ID works for both.
 
@@ -130,9 +131,18 @@ src/unsubscribe.js   One-click unsubscribe requests and the remembered list
 app/                 The app page (HTML, CSS, JS)
 test/                Unit tests (node --test)
 scripts/package.js   Builds the Chrome Web Store zip (npm run package)
-store/screenshots/   Chrome Web Store screenshots (1280x800, fictional sample data)
-store/make_screenshots.py  Regenerates them from the real app (needs Python playwright)
+icons/               Placeholder icon (16, 32, 48, 128 px)
+scripts/make_icons.py  Redraws the placeholder icon (needs cairocffi)
 ```
+
+## Website and privacy policy
+
+The `docs/` folder is EmailDump's website, published with GitHub Pages:
+
+- Homepage: https://jhcelaya.github.io/Email-Dump/
+- Privacy policy: https://jhcelaya.github.io/Email-Dump/privacy/
+
+To publish it, in the repository on GitHub go to **Settings → Pages**, set **Source** to **Deploy from a branch**, choose **main** and the **/docs** folder, and save. The privacy policy link goes in the Chrome Web Store listing and in Google's OAuth consent screen. Keep it in step with what the code does.
 
 ## Contributing
 
