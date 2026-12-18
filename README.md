@@ -134,6 +134,15 @@ icons/               Placeholder icon (16, 32, 48, 128 px)
 scripts/make_icons.py  Redraws the placeholder icon (needs cairocffi)
 ```
 
+## Website and privacy policy
+
+The `docs/` folder is EmailDump's website, published with GitHub Pages:
+
+- Homepage: https://jhcelaya.github.io/Email-Dump/
+- Privacy policy: https://jhcelaya.github.io/Email-Dump/privacy/
+
+To publish it, in the repository on GitHub go to **Settings → Pages**, set **Source** to **Deploy from a branch**, choose **main** and the **/docs** folder, and save. The privacy policy link goes in the Chrome Web Store listing and in Google's OAuth consent screen. Keep it in step with what the code does.
+
 ## Contributing
 
 Issues and pull requests are welcome. Please keep the core promises: no servers that touch email data, no selling or sharing data, and nothing permanently deleted without a clear confirmation.
