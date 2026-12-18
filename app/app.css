@@ -103,7 +103,7 @@ button.secondary {
 .steps li.done { color: var(--ink); }
 .steps li.done::before { content: '✓ '; color: #2b8a3e; }
 
-.overview { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 24px; }
+.overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin-top: 24px; }
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
 .stat .label { display: block; color: var(--muted); font-size: 12px; }
 .stat .value { display: block; font-size: 20px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }

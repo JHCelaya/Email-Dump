@@ -174,7 +174,11 @@ function renderOverview(s) {
   ];
   const names = { promotions: 'Gmail Promotions', social: 'Gmail Social', updates: 'Gmail Updates', forums: 'Gmail Forums' };
   for (const [key, label] of Object.entries(names)) {
-    if (key in s.categories) cards.push(stat(label, nf.format(s.categories[key])));
+    if (!(key in s.categories)) continue;
+    // Most people never use Gmail's Forums tab: skip an empty one. The other
+    // categories stay even at 0, since 0 after a cleanup is the good news.
+    if (key === 'forums' && s.categories[key] === 0) continue;
+    cards.push(stat(label, nf.format(s.categories[key])));
   }
   $('overview').replaceChildren(...cards);
 }
@@ -607,6 +611,7 @@ function manualButton(g, row, kind) {
     row.state.textContent = isEmail ? 'Draft opened, press Send' : 'Page opened';
     await markUnsubscribed(g, kind);
     renderTable();
+    renderActionBar();
   });
   return btn;
 }
@@ -651,6 +656,7 @@ async function runUnsubscribe() {
       if (g.unsubscribe.url) row.li.append(manualButton(g, row, 'link'));
     }
     renderTable();
+    renderActionBar();
   });
 
   unsubRunning = false;
