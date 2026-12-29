@@ -24,7 +24,7 @@
     }
   },
   "oauth2": {
-    "client_id": "678872421138-hu5igs1vejlbu2ub1d0ugogfkqk8k8gu.apps.googleusercontent.com",
+    "client_id": "jpflanfhaacgodlpkdkmaobkcpnkdfgg",
     "scopes": ["https://www.googleapis.com/auth/gmail.modify"]
   }
 }
