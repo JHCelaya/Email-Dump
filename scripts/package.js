@@ -33,6 +33,14 @@ if (!clientId || clientId.startsWith('YOUR_CLIENT_ID')) {
   fail('manifest.json still has a placeholder client ID. Add your real one first.');
 }
 
+// A "key" anywhere but the top level is ignored by Chrome (so the local ID
+// won't match the store's) and would be uploaded to the store as-is.
+for (const [section, value] of Object.entries(manifest)) {
+  if (value && typeof value === 'object' && !Array.isArray(value) && 'key' in value) {
+    fail(`manifest.json has "key" inside "${section}". Move it to the top level, next to "version".`);
+  }
+}
+
 const hadKey = 'key' in manifest;
 delete manifest.key;
 

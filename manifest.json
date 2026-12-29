@@ -2,13 +2,13 @@
   "manifest_version": 3,
   "name": "EmailDump",
   "version": "0.3.1",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv1aZJCHn5xzBwGPJbLF89BXPN72hVCvyiBf0ue2P8eZxY3k1QhrptjnY6+rhO1uqY+mHWA4hxwz0l7KUVRzfPCwQ9P9b5UlAxpySS2QxmovH8KkI6gwCMIwGZisWTLdYszK6pK6na2+rhNvx4d4mtsFbjqFLzkIKDFSZMQWI3Qqx8dqCQ6zvHkl8kTVnl9w6yMeE/lmUObF1f6qjL0BiHZ80SjGnxUlmFZKVytKRs+FVfo9ofkaF7yKgJqp4PL4THIUBV9I9Cr4spDN6iOcoN4R08JgxmeT8+JDD+ZD/Us5KmSYdFAfyN8Px/LHpTFOttnjzYctIIZlR/2khvS467QIDAQAB",
   "description": "Clear out thousands of emails in minutes. Scan, group, trash and unsubscribe in Gmail. Your emails never leave your computer.",
   "permissions": ["identity", "storage"],
   "host_permissions": ["https://gmail.googleapis.com/*"],
   "background": {
     "service_worker": "src/background.js",
-    "type": "module",
-    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv1aZJCHn5xzBwGPJbLF89BXPN72hVCvyiBf0ue2P8eZxY3k1QhrptjnY6+rhO1uqY+mHWA4hxwz0l7KUVRzfPCwQ9P9b5UlAxpySS2QxmovH8KkI6gwCMIwGZisWTLdYszK6pK6na2+rhNvx4d4mtsFbjqFLzkIKDFSZMQWI3Qqx8dqCQ6zvHkl8kTVnl9w6yMeE/lmUObF1f6qjL0BiHZ80SjGnxUlmFZKVytKRs+FVfo9ofkaF7yKgJqp4PL4THIUBV9I9Cr4spDN6iOcoN4R08JgxmeT8+JDD+ZD/Us5KmSYdFAfyN8Px/LHpTFOttnjzYctIIZlR/2khvS467QIDAQAB"
+    "type": "module"
   },
   "icons": {
     "16": "icons/icon-16.png",
