@@ -32,6 +32,24 @@ const clientId = manifest.oauth2?.client_id ?? '';
 if (!clientId || clientId.startsWith('YOUR_CLIENT_ID')) {
   fail('manifest.json still has a placeholder client ID. Add your real one first.');
 }
+// Easy mix-up: the extension ID (32 letters a-p) pasted where the OAuth
+// client ID goes. A client ID always ends in .apps.googleusercontent.com.
+if (!clientId.endsWith('.apps.googleusercontent.com')) {
+  fail(
+    /^[a-p]{32}$/.test(clientId)
+      ? `"client_id" in manifest.json is an extension ID (${clientId}), not an OAuth client ID. ` +
+          'Copy the client ID from Google Cloud → Credentials; it ends in .apps.googleusercontent.com.'
+      : `"client_id" in manifest.json doesn't look like an OAuth client ID (it should end in .apps.googleusercontent.com).`
+  );
+}
+
+// A "key" anywhere but the top level is ignored by Chrome (so the local ID
+// won't match the store's) and would be uploaded to the store as-is.
+for (const [section, value] of Object.entries(manifest)) {
+  if (value && typeof value === 'object' && !Array.isArray(value) && 'key' in value) {
+    fail(`manifest.json has "key" inside "${section}". Move it to the top level, next to "version".`);
+  }
+}
 
 const hadKey = 'key' in manifest;
 delete manifest.key;
